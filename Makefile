@@ -4,6 +4,13 @@ TARGET = sweeper
 SRCS = main.cpp
 OBJS = $(SRCS:.cpp=.o)
 
+# Game Settings
+WIDTH ?= 9
+HEIGHT ?= 9
+BOMBS ?= 10
+CXX += -DWIDTH=${WIDTH} -DHEIGHT=${HEIGHT} -DBOMBS=${BOMBS}
+
+
 .PHONY: all clean run
 
 all: $(TARGET)

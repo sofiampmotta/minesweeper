@@ -1,14 +1,25 @@
 #include <array>
+#include <iostream>
 #include <ncurses.h>
 #include <random>
 #include <stack>
+#include <string>
 
 using namespace std;
 
 // Game settings
+
+#ifndef WIDTH
 #define WIDTH 9
+#endif
+
+#ifndef HEIGHT
 #define HEIGHT 9
+#endif
+
+#ifndef BOMBS
 #define BOMBS 10
+#endif
 
 // Game objects
 #define MINE 9
@@ -20,13 +31,15 @@ bool gameWon = 0;
 bool gameLost = 0;
 bool gameInterrupted = 0;
 
-bool gameRunning() { return !(gameWon || gameLost || gameInterrupted); }
+bool gameRunning() {
+  return !(gameWon || gameLost || gameInterrupted);
+}
 
 using Board = array<array<int, WIDTH>, HEIGHT>;
 
 // Generator Stuff
 
-Board genBoard(unsigned int seed, const int &safex, const int &safey) {
+Board genBoard(unsigned int seed, const int& safex, const int& safey) {
   std::mt19937 gen(seed);
   std::uniform_int_distribution<int> distX(0, WIDTH - 1);
   std::uniform_int_distribution<int> distY(0, HEIGHT - 1);
@@ -62,16 +75,15 @@ Board genBoard(unsigned int seed, const int &safex, const int &safey) {
   return board;
 }
 
-Board genBoard(const int &safex,
-               const int &safey) { // Unseeded wrapper, will be the default
+Board genBoard(const int& safex,
+               const int& safey) { // Unseeded wrapper, will be the default
   std::random_device rd;
   unsigned int seed = rd();
   return genBoard(seed, safex, safey); // Bad seed gen, but fine for my purposes
 }
 
-void revealBoard(
-    Board &player, const Board &game, const int &x,
-    const int &y) { // Janky DFS, but it works so i'm not complaining
+void revealBoard(Board& player, const Board& game, const int& x,
+                 const int& y) { // Janky DFS, but it works so i'm not complaining
   std::stack<pair<int, int>> adj;
   int currX;
   int currY;
@@ -95,10 +107,10 @@ void revealBoard(
   }
 }
 
-void printwBoard(const Board &board) {
+void printwBoard(const Board& board) {
   move(1, 0);
-  for (const auto &j : board) {
-    for (const int &k : j) {
+  for (const auto& j : board) {
+    for (const int& k : j) {
       switch (k) {
       case MINE:
         attron(COLOR_PAIR(2) | A_BOLD);
@@ -124,7 +136,7 @@ void printwBoard(const Board &board) {
   }
 }
 
-bool checkWin(Board &player, const Board &game) {
+bool checkWin(Board& player, const Board& game) {
   bool won = true;
   for (int j = 0; j < HEIGHT; ++j) {
     for (int k = 0; k < WIDTH; ++k) {
@@ -143,7 +155,7 @@ bool checkWin(Board &player, const Board &game) {
   return false;
 }
 
-bool flagTile(Board &fogBoard, const int &x, const int &y) {
+bool flagTile(Board& fogBoard, const int& x, const int& y) {
   if (fogBoard[y][x] == FLAG) {
     fogBoard[y][x] = HIDDEN;
     return true;
@@ -154,8 +166,7 @@ bool flagTile(Board &fogBoard, const int &x, const int &y) {
   return false;
 }
 
-bool digTile(const Board &gameBoard, Board &fogBoard, const int &x,
-             const int &y) {
+bool digTile(const Board& gameBoard, Board& fogBoard, const int& x, const int& y) {
   if (fogBoard[y][x] == HIDDEN) {
     switch (gameBoard[y][x]) {
     case MINE:
@@ -180,7 +191,12 @@ bool digTile(const Board &gameBoard, Board &fogBoard, const int &x,
   return false;
 }
 
-int main(void) {
+int main(int argc, char** argv) {
+
+  if (argc > 2) {
+    std::cerr << "Usage: " << argv[0] << " [seed]\n";
+    return 1;
+  }
 
   // Window Logic
   initscr();
@@ -198,7 +214,7 @@ int main(void) {
   Board gameBoard;
 
   Board fogBoard;
-  for (auto &row : fogBoard) {
+  for (auto& row : fogBoard) {
     fill(row.begin(), row.end(), -1);
   };
 
@@ -234,7 +250,12 @@ int main(void) {
       break;
     case '\n':
       if (firstMove && fogBoard[posy][posx] == HIDDEN) {
-        gameBoard = genBoard(posx, posy);
+        if (argc == 2) {
+          unsigned int seed = static_cast<unsigned int>(stoul(argv[1]));
+          gameBoard = genBoard(seed, posx, posy);
+        } else {
+          gameBoard = genBoard(posx, posy);
+        }
         firstMove = false;
       }
       if (digTile(gameBoard, fogBoard, posx, posy)) {
