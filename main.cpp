@@ -1,5 +1,6 @@
 #include <array>
-#include <iostream>
+#include <ncurses.h>
+#include <random>
 #include <stack>
 
 using namespace std;
@@ -17,28 +18,33 @@ using namespace std;
 
 bool gameWon = 0;
 bool gameLost = 0;
+bool gameInterrupted = 0;
 
-bool gameRunning() { return !(gameWon || gameLost); }
+bool gameRunning() { return !(gameWon || gameLost || gameInterrupted); }
 
 using Board = array<array<int, WIDTH>, HEIGHT>;
 
-Board genBoard(unsigned int seed) {
+// Generator Stuff
+
+Board genBoard(unsigned int seed, const int &safex, const int &safey) {
+  std::mt19937 gen(seed);
+  std::uniform_int_distribution<int> distX(0, WIDTH - 1);
+  std::uniform_int_distribution<int> distY(0, HEIGHT - 1);
+  mvprintw(0, 0, "Seed: %u", seed);
+
   Board board = {};
   int x, y;
-  srand(seed);
-  cout << "Seed: " << seed << '\n';
-  for (int b = 0; b < BOMBS; ++b) {
-    do {
-      y = rand() % WIDTH;
-      x = rand() % HEIGHT;
-    } while (board[x][y] == 9); // To be positive we got no bombs missing
-    board[x][y] = 9;
-    // Also, I'm using 9 as a bomb since you can have only up to 8
-    // adjescent bombs, that means a 9 numbered tile doesn't exist
+  for (int b = 0; b < BOMBS;) {
+    y = distY(gen);
+    x = distX(gen);
+    if (board[y][x] == MINE || (y == safey && x == safex))
+      continue;
+    board[y][x] = MINE;
+    ++b;
   }
-  for (int j = 0; j < HEIGHT; ++j) {
+  for (int j = 0; j < HEIGHT; ++j) { // Number Calculator
     for (int k = 0; k < WIDTH; ++k) {
-      if (board[j][k] != 9)
+      if (board[j][k] != MINE)
         continue;
       for (int u = k - 1; u <= k + 1; ++u) {
         if (u >= WIDTH || u < 0)
@@ -46,7 +52,7 @@ Board genBoard(unsigned int seed) {
         for (int t = j - 1; t <= j + 1; ++t) {
           if (t >= HEIGHT || t < 0)
             continue;
-          if (board[t][u] == 9)
+          if (board[t][u] == MINE)
             continue; // Do not replace the bomb!!
           ++board[t][u];
         }
@@ -56,15 +62,17 @@ Board genBoard(unsigned int seed) {
   return board;
 }
 
-Board genBoard() { // Unseeded wrapper, will be the default
-  return genBoard(static_cast<unsigned int>(
-      time(NULL))); // Bad seed gen, but fine for my purposes
+Board genBoard(const int &safex,
+               const int &safey) { // Unseeded wrapper, will be the default
+  std::random_device rd;
+  unsigned int seed = rd();
+  return genBoard(seed, safex, safey); // Bad seed gen, but fine for my purposes
 }
 
 void revealBoard(
     Board &player, const Board &game, const int &x,
     const int &y) { // Janky DFS, but it works so i'm not complaining
-  stack<pair<int, int>> adj;
+  std::stack<pair<int, int>> adj;
   int currX;
   int currY;
   adj.push(make_pair(x, y));
@@ -87,63 +95,36 @@ void revealBoard(
   }
 }
 
-void printBoard(const Board &board) {
+void printwBoard(const Board &board) {
+  move(1, 0);
   for (const auto &j : board) {
     for (const int &k : j) {
       switch (k) {
-      case 9:
-        cout << "X ";
+      case MINE:
+        attron(COLOR_PAIR(2) | A_BOLD);
+        printw("X ");
+        attroff(COLOR_PAIR(2) | A_BOLD);
         break;
-      case 0:
-        cout << "  ";
+      case EMPTY:
+        printw("  ");
         break;
-      case -1:
-        cout << "# ";
+      case HIDDEN:
+        printw("# ");
         break;
-      case -2:
-        cout << "F ";
+      case FLAG:
+        attron(COLOR_PAIR(1) | A_BOLD);
+        printw("F ");
+        attroff(COLOR_PAIR(1) | A_BOLD);
         break;
       default:
-        cout << k << ' ';
+        printw("%d ", k);
       }
     }
-    cout << '\n';
+    printw("\n");
   }
 }
 
-int getInput(Board &player, const Board &game) {
-  int x, y;
-  char action;
-
-  cin >> action >> y >> x;
-  if (x >= HEIGHT || x < 0 || y >= WIDTH || y < 0)
-    return -1;
-
-  if (action == 'F' && player[x][y] < EMPTY)
-    player[x][y] = player[x][y] == -2 ? -1 : -2; // can unflag tiles
-  else if (action == 'C' &&
-           player[x][y] ==
-               -1) { // only check/dig unseen squares, not revealed, nor flagged
-    if (game[x][y] == MINE) {
-      gameLost = true;
-      for (int j = 0; j < HEIGHT; ++j) {
-        for (int k = 0; k < WIDTH; ++k) {
-          if (game[j][k] == MINE)
-            player[j][k] = MINE;
-        }
-      }
-      printBoard(player);
-      cout << "Game Over\n";
-    } else if (game[x][y] == EMPTY)
-      revealBoard(player, game, x, y);
-    else
-      player[x][y] = game[x][y];
-  } else
-    return -1;
-  return 0;
-};
-
-void checkWin(Board &player, const Board &game) {
+bool checkWin(Board &player, const Board &game) {
   bool won = true;
   for (int j = 0; j < HEIGHT; ++j) {
     for (int k = 0; k < WIDTH; ++k) {
@@ -155,25 +136,122 @@ void checkWin(Board &player, const Board &game) {
       }
     }
   }
-  gameWon = won;
   if (won) {
-    printBoard(player);
-    cout << "Congrats!!\n";
+    mvprintw(HEIGHT + 1, 0, "You won the game!!\npress any key to exit");
+    return true;
   }
+  return false;
 }
 
-int main() {
-  Board trueBoard = genBoard(); // Holds the position
-  Board plrBoard;
-  for (auto &row : plrBoard)
-    fill(row.begin(), row.end(), -1);
-  while (true) {
-    if (!gameRunning())
-      break;
-    printBoard(plrBoard);
-    while (getInput(plrBoard, trueBoard) == -1)
-      continue;
-    checkWin(plrBoard, trueBoard);
+bool flagTile(Board &fogBoard, const int &x, const int &y) {
+  if (fogBoard[y][x] == FLAG) {
+    fogBoard[y][x] = HIDDEN;
+    return true;
+  } else if (fogBoard[y][x] == HIDDEN) {
+    fogBoard[y][x] = FLAG;
+    return true;
+  }
+  return false;
+}
+
+bool digTile(const Board &gameBoard, Board &fogBoard, const int &x,
+             const int &y) {
+  if (fogBoard[y][x] == HIDDEN) {
+    switch (gameBoard[y][x]) {
+    case MINE:
+      for (int i = 0; i < HEIGHT; ++i) {
+        for (int j = 0; j < WIDTH; ++j) {
+          if (gameBoard[i][j] == MINE) {
+            fogBoard[i][j] = MINE;
+          }
+        }
+      }
+      mvprintw(HEIGHT + 1, 0, "You loose!!\npress any key to exit");
+      gameLost = true;
+      return true;
+    case EMPTY:
+      revealBoard(fogBoard, gameBoard, y, x);
+      return true;
+    default:
+      fogBoard[y][x] = gameBoard[y][x];
+      return true;
+    }
   };
+  return false;
+}
+
+int main(void) {
+
+  // Window Logic
+  initscr();
+  cbreak();
+  noecho();
+  keypad(stdscr, TRUE);
+
+  if (has_colors()) {
+    start_color();
+    init_pair(1, COLOR_GREEN, COLOR_BLACK);
+    init_pair(2, COLOR_RED, COLOR_BLACK);
+  }
+
+  bool firstMove = true;
+  Board gameBoard;
+
+  Board fogBoard;
+  for (auto &row : fogBoard) {
+    fill(row.begin(), row.end(), -1);
+  };
+
+  int posy = 0, posx = 0;
+  printwBoard(fogBoard);
+  move(posy + 1, 2 * posx);
+
+  while (gameRunning()) {
+    int ch = getch();
+
+    switch (ch) {
+    case KEY_UP:
+      if (posy > 0)
+        posy--;
+      break;
+    case KEY_DOWN:
+      if (posy < HEIGHT - 1)
+        posy++;
+      break;
+    case KEY_LEFT:
+      if ((posx) > 0)
+        posx--;
+      break;
+    case KEY_RIGHT:
+      if (posx < (WIDTH - 1))
+        posx++;
+      break;
+    case ' ':
+      if (flagTile(fogBoard, posx, posy)) {
+        printwBoard(fogBoard);
+        refresh();
+      }
+      break;
+    case '\n':
+      if (firstMove && fogBoard[posy][posx] == HIDDEN) {
+        gameBoard = genBoard(posx, posy);
+        firstMove = false;
+      }
+      if (digTile(gameBoard, fogBoard, posx, posy)) {
+        printwBoard(fogBoard);
+        gameWon = checkWin(fogBoard, gameBoard);
+        refresh();
+      }
+      break;
+    case 'q':
+      gameInterrupted = true;
+      break;
+    }
+    move(posy + 1, 2 * posx);
+  }
+  if (!gameInterrupted) {
+    getch();
+  }
+  endwin();
   return 0;
 }
