@@ -1,19 +1,35 @@
 # Simple Minesweeper
 
-## Building
+A terminal-based Minesweeper game built with `ncurses`.
 
-Requires ncurses.
+## Build
+
+Build with the default settings:
 
 ```sh
-make      # build the game
-
-# for extra configuration, you can also
-# set bombs and board size on compile time
-
-make BOMBS=12 WIDTH=9 HEIGHT=7
-
-./sweeper  # run it
-
-# for set seeds
-./sweeper 13219 
+make
 ```
+
+To customize the number of bombs and board size at compile time:
+
+```sh
+make BOMBS=12 WIDTH=9 HEIGHT=7
+```
+
+Run the game:
+
+```sh
+./sweeper
+```
+
+To start with a specific seed:
+
+```sh
+./sweeper 13219
+```
+
+## Controls
+
+- **Enter** — Dig the selected tile
+- **Space** — Toggle a flag on the selected tile
+- **q** — Quit the game
