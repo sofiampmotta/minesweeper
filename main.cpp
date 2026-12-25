@@ -1,11 +1,10 @@
 #include <array>
+#include <chrono>
 #include <iostream>
 #include <ncurses.h>
 #include <random>
 #include <stack>
 #include <string>
-
-using namespace std;
 
 // Game settings
 
@@ -35,15 +34,18 @@ bool gameRunning() {
   return !(gameWon || gameLost || gameInterrupted);
 }
 
-using Board = array<array<int, WIDTH>, HEIGHT>;
+using Board = std::array<std::array<int, WIDTH>, HEIGHT>;
 
+using Clock = std::chrono::steady_clock;
+
+int remainingBombs = BOMBS;
 // Generator Stuff
 
 Board genBoard(unsigned int seed, const int& safex, const int& safey) {
   std::mt19937 gen(seed);
   std::uniform_int_distribution<int> distX(0, WIDTH - 1);
   std::uniform_int_distribution<int> distY(0, HEIGHT - 1);
-  mvprintw(0, 0, "Seed: %u", seed);
+  mvprintw(0, 0, "Seed: %010u", seed);
 
   Board board = {};
   int x, y;
@@ -84,10 +86,10 @@ Board genBoard(const int& safex,
 
 void revealBoard(Board& player, const Board& game, const int& x,
                  const int& y) { // Janky DFS, but it works so i'm not complaining
-  std::stack<pair<int, int>> adj;
+  std::stack<std::pair<int, int>> adj;
   int currX;
   int currY;
-  adj.push(make_pair(x, y));
+  adj.push(std::make_pair(x, y));
   while (adj.size() > 0) {
     currX = adj.top().first;
     currY = adj.top().second;
@@ -100,7 +102,7 @@ void revealBoard(Board& player, const Board& game, const int& x,
     if (game[currX][currY] == 0) {
       for (int j = -1; j <= 1; ++j) {
         for (int k = -1; k <= 1; ++k) {
-          adj.push(make_pair(currX + j, currY + k));
+          adj.push(std::make_pair(currX + j, currY + k));
         }
       }
     }
@@ -108,7 +110,8 @@ void revealBoard(Board& player, const Board& game, const int& x,
 }
 
 void printwBoard(const Board& board) {
-  move(1, 0);
+  mvprintw(1, 0, "Bombs: %02d", remainingBombs);
+  move(2, 0);
   for (const auto& j : board) {
     for (const int& k : j) {
       switch (k) {
@@ -158,9 +161,11 @@ bool checkWin(Board& player, const Board& game) {
 bool flagTile(Board& fogBoard, const int& x, const int& y) {
   if (fogBoard[y][x] == FLAG) {
     fogBoard[y][x] = HIDDEN;
+    remainingBombs++;
     return true;
   } else if (fogBoard[y][x] == HIDDEN) {
     fogBoard[y][x] = FLAG;
+    remainingBombs--;
     return true;
   }
   return false;
@@ -215,16 +220,27 @@ int main(int argc, char** argv) {
 
   Board fogBoard;
   for (auto& row : fogBoard) {
-    fill(row.begin(), row.end(), -1);
+    std::fill(row.begin(), row.end(), -1);
   };
+
+  Clock::time_point began;
 
   int posy = 0, posx = 0;
   printwBoard(fogBoard);
-  move(posy + 1, 2 * posx);
+  move(posy + 2, 2 * posx);
+
+  timeout(250);
 
   while (gameRunning()) {
-    int ch = getch();
 
+    if (!firstMove) {
+      auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count();
+      mvprintw(1, 10, "Time: %04lld", static_cast<long long>(elapsed));
+      refresh();
+      move(posy + 2, 2 * posx);
+    }
+
+    int ch = getch();
     switch (ch) {
     case KEY_UP:
       if (posy > 0)
@@ -251,11 +267,12 @@ int main(int argc, char** argv) {
     case '\n':
       if (firstMove && fogBoard[posy][posx] == HIDDEN) {
         if (argc == 2) {
-          unsigned int seed = static_cast<unsigned int>(stoul(argv[1]));
+          unsigned int seed = static_cast<unsigned int>(std::stoul(argv[1]));
           gameBoard = genBoard(seed, posx, posy);
         } else {
           gameBoard = genBoard(posx, posy);
         }
+        began = Clock::now();
         firstMove = false;
       }
       if (digTile(gameBoard, fogBoard, posx, posy)) {
@@ -268,9 +285,10 @@ int main(int argc, char** argv) {
       gameInterrupted = true;
       break;
     }
-    move(posy + 1, 2 * posx);
+    move(posy + 2, 2 * posx);
   }
   if (!gameInterrupted) {
+    timeout(-1);
     getch();
   }
   endwin();
