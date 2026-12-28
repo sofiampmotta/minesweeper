@@ -4,7 +4,6 @@
 #include <ncurses.h>
 #include <random>
 #include <stack>
-#include <string>
 
 // Game settings
 
@@ -109,6 +108,37 @@ void revealBoard(Board& player, const Board& game, const int& x,
   }
 }
 
+#if defined(NERDFONT) && NERDFONT == 1
+void printwBoard(const Board& board) {
+  mvprintw(1, 0, "Bombs: %02d", remainingBombs);
+  move(2, 0);
+  for (const auto& j : board) {
+    for (const int& k : j) {
+      switch (k) {
+      case MINE:
+        attron(COLOR_PAIR(2) | A_BOLD);
+        printw("\U000F0DDA ");
+        attroff(COLOR_PAIR(2) | A_BOLD);
+        break;
+      case EMPTY:
+        printw("  ");
+        break;
+      case HIDDEN:
+        printw("# ");
+        break;
+      case FLAG:
+        attron(COLOR_PAIR(1) | A_BOLD);
+        printw("\U000F023B ");
+        attroff(COLOR_PAIR(1) | A_BOLD);
+        break;
+      default:
+        printw("%d ", k);
+      }
+    }
+    printw("\n");
+  }
+}
+#else 
 void printwBoard(const Board& board) {
   mvprintw(1, 0, "Bombs: %02d", remainingBombs);
   move(2, 0);
@@ -138,6 +168,7 @@ void printwBoard(const Board& board) {
     printw("\n");
   }
 }
+#endif
 
 bool checkWin(Board& player, const Board& game) {
   bool won = true;
@@ -197,6 +228,7 @@ bool digTile(const Board& gameBoard, Board& fogBoard, const int& x, const int& y
 }
 
 int main(int argc, char** argv) {
+  std::setlocale(LC_ALL, "");
 
   if (argc > 2) {
     std::cerr << "Usage: " << argv[0] << " [seed]\n";

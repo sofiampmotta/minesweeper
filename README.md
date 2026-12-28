@@ -16,6 +16,11 @@ To customize the number of bombs and board size at compile time:
 make BOMBS=12 WIDTH=9 HEIGHT=7
 ```
 
+Nerdfont Support
+```sh
+make NERDFONT=1
+```
+
 Run the game:
 
 ```sh
